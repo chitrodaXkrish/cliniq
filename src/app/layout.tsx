@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/inter";
 import "./globals.css";
+import { DemoStoreProvider } from "@/lib/demo-store";
+import DemoRouteGuard from "@/components/demo-route-guard";
 
 export const metadata: Metadata = {
   title: "CLINIQ — Clinic operating system",
@@ -15,7 +17,11 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className="min-h-full font-sans antialiased">{children}</body>
+      <body className="min-h-full font-sans antialiased">
+        <DemoStoreProvider>
+          <DemoRouteGuard>{children}</DemoRouteGuard>
+        </DemoStoreProvider>
+      </body>
     </html>
   );
 }

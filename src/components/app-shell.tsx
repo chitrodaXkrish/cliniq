@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "@/components/nav-link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Bell,
   LayoutDashboard,
@@ -14,8 +14,8 @@ import {
   X,
 } from "lucide-react";
 import { useState } from "react";
-import { logoutAction } from "@/app/actions";
 import { cx } from "@/components/ui";
+import { useDemoStore } from "@/lib/demo-store";
 
 type Role = "doctor" | "receptionist";
 
@@ -27,21 +27,18 @@ const nav = [
   { href: "/settings", label: "Clinic settings", icon: Settings, roles: ["doctor"] },
 ] as const;
 
-export default function AppShell({
-  clinicName,
-  userName,
-  role,
-  children,
-}: {
-  clinicName: string;
-  userName: string;
-  role: Role;
-  children: React.ReactNode;
-}) {
+export default function AppShell({ children }: { children: React.ReactNode }) {
+  const { account, workspace, logout } = useDemoStore();
+  const router = useRouter();
+  if (!account) return null;
+  const userName = account.fullName;
+  const role: Role = account.role;
+  const clinicName = workspace.clinic?.name ?? "Your clinic";
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const items = nav.filter((item) => (item.roles as readonly string[]).includes(role));
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+  const signOut = () => { logout(); router.replace("/login"); };
 
   const initials = userName
     .split(" ")
@@ -121,15 +118,13 @@ export default function AppShell({
               >
                 <Settings size={15} className="text-muted" /> Clinic settings
               </Link>
-              <form action={logoutAction}>
-                <button
-                  type="submit"
+              <button
+                  onClick={signOut}
                   className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm text-ink hover:bg-canvas"
                   role="menuitem"
                 >
                   <LogOut size={15} className="text-muted" /> Sign out
-                </button>
-              </form>
+              </button>
             </div>
           </details>
           <button
@@ -155,11 +150,11 @@ export default function AppShell({
             <p className="px-3 text-xs text-muted">
               {role === "doctor" ? "Doctor" : "Receptionist"} · {clinicName}
             </p>
-            <form action={logoutAction} className="mt-2 px-3">
-              <button className="flex items-center gap-2 py-1 text-xs text-muted hover:text-ink">
+            <div className="mt-2 px-3">
+              <button onClick={signOut} className="flex items-center gap-2 py-1 text-xs text-muted hover:text-ink">
                 <LogOut size={13} /> Sign out
               </button>
-            </form>
+            </div>
           </div>
         ) : null}
       </header>

@@ -1,13 +1,7 @@
-import { redirect } from "next/navigation";
 import Link from "@/components/nav-link";
-import { getSession } from "@/lib/auth";
 import LoginForm from "./login-form";
 
-export default async function LoginPage() {
-  const session = await getSession();
-  if (session) {
-    redirect(session.clinicId ? "/dashboard" : "/onboarding");
-  }
+export default function LoginPage() {
   return (
     <div>
       <h2 className="text-2xl font-semibold text-navy">Welcome back</h2>

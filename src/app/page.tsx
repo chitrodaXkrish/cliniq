@@ -1,9 +1,14 @@
-import { redirect } from "next/navigation";
-import { getSession } from "@/lib/auth";
+"use client";
 
-export default async function Home() {
-  const session = await getSession();
-  if (!session) redirect("/login");
-  if (!session.clinicId) redirect("/onboarding");
-  redirect("/dashboard");
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { useDemoStore } from "@/lib/demo-store";
+
+export default function HomePage() {
+  const { ready, account, workspace } = useDemoStore();
+  const router = useRouter();
+  useEffect(() => {
+    if (ready) router.replace(account ? workspace.clinic ? "/dashboard" : "/onboarding" : "/login");
+  }, [ready, account, workspace.clinic, router]);
+  return <div className="min-h-screen bg-canvas" aria-busy="true" />;
 }

@@ -1,26 +1,25 @@
 "use client";
 
-import { useActionState } from "react";
-import { useFormStatus } from "react-dom";
-import { loginAction, type FormState } from "@/app/actions";
+import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { useDemoStore } from "@/lib/demo-store";
 import { Alert } from "@/components/ui";
 
-const initial: FormState = { errors: {} };
-
-function SubmitButton() {
-  const { pending } = useFormStatus();
-  return (
-    <button type="submit" className="btn-primary w-full" disabled={pending}>
-      {pending ? "Signing in…" : "Sign in"}
-    </button>
-  );
-}
-
 export default function LoginForm() {
-  const [state, formAction] = useActionState(loginAction, initial);
+  const { login } = useDemoStore();
+  const router = useRouter();
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setError(""); setPending(true);
+    const data = new FormData(event.currentTarget);
+    const destination = login(String(data.get("email") ?? ""), String(data.get("password") ?? ""));
+    if (!destination) { setError("Email or password is incorrect"); setPending(false); return; }
+    router.replace(destination);
+  }
   return (
-    <form action={formAction} className="space-y-4" noValidate>
-      {state.errors._ ? <Alert tone="error">{state.errors._}</Alert> : null}
+    <form onSubmit={submit} className="space-y-4" noValidate>
+      {error ? <Alert tone="error">{error}</Alert> : null}
       <div>
         <label className="label" htmlFor="email">
           Email
@@ -31,13 +30,9 @@ export default function LoginForm() {
           type="email"
           autoComplete="email"
           required
-          defaultValue={state.values?.email}
           className="input"
           placeholder="you@clinic.in"
         />
-        {state.errors.email ? (
-          <p className="mt-1 text-xs font-medium text-red-600">{state.errors.email}</p>
-        ) : null}
       </div>
       <div>
         <label className="label" htmlFor="password">
@@ -52,11 +47,8 @@ export default function LoginForm() {
           className="input"
           placeholder="••••••••"
         />
-        {state.errors.password ? (
-          <p className="mt-1 text-xs font-medium text-red-600">{state.errors.password}</p>
-        ) : null}
       </div>
-      <SubmitButton />
+      <button type="submit" className="btn-primary w-full" disabled={pending}>{pending ? "Signing in…" : "Sign in"}</button>
     </form>
   );
 }

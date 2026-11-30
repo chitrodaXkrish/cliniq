@@ -22,7 +22,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
             {[
               "Patient records with a lifelong clinic ID",
               "Receptionist and doctor views, separated by role",
-              "Your data isolated to your clinic, enforced in the database",
+              "Demo clinic records stay in this browser profile",
             ].map((item) => (
               <li key={item} className="flex items-start gap-2.5">
                 <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-teal" />
