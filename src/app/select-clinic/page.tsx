@@ -10,7 +10,7 @@ export default async function SelectClinicPage() {
   if (memberships.length === 0) redirect("/onboarding");
   if (memberships.length === 1) {
     const { setSessionClinic } = await import("@/lib/auth");
-    await setSessionClinic(session.sessionId, memberships[0].clinic_id);
+    await setSessionClinic(session.userId, session.sessionId, memberships[0].clinic_id);
     redirect("/dashboard");
   }
   return (

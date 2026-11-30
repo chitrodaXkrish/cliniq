@@ -3,8 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { pool } from "@/lib/db";
-import { run, withTenant, withUser } from "@/lib/tenant";
+import { withTenant, withUser } from "@/lib/tenant";
 import {
   createSession,
   destroySession,
@@ -37,8 +36,6 @@ export type FormState = {
   };
 };
 
-const empty: FormState = { errors: {} };
-
 function str(fd: FormData, key: string) {
   const v = fd.get(key);
   return typeof v === "string" ? v : "";
@@ -58,10 +55,11 @@ export async function registerAction(_prev: FormState, fd: FormData): Promise<Fo
   }
 
   const passwordHash = await hashPassword(parsed.data.password);
-  const user = await run(async (c) => {
+  const userId = randomUUID();
+  const user = await withUser(userId, async (c) => {
     const res = await c.query<{ id: string }>(
-      `insert into users (full_name, email, password_hash) values ($1,$2,$3) returning id`,
-      [parsed.data.fullName, parsed.data.email, passwordHash],
+      `insert into users (id, full_name, email, password_hash) values ($1,$2,$3,$4) returning id`,
+      [userId, parsed.data.fullName, parsed.data.email, passwordHash],
     );
     return res.rows[0];
   });
@@ -81,7 +79,9 @@ export async function loginAction(_prev: FormState, fd: FormData): Promise<FormS
     return { errors: { _: "Email or password is incorrect" }, values };
   }
 
-  await run((c) => c.query("delete from sessions where user_id = $1 and expires_at < now()", [user.id]));
+  await withUser(user.id, (c) =>
+    c.query("delete from sessions where user_id = $1 and expires_at < now()", [user.id]),
+  );
   const memberships = await listMemberships(user.id);
 
   if (memberships.length === 0) {
@@ -162,7 +162,7 @@ export async function createClinicAction(_prev: FormState, fd: FormData): Promis
     });
   });
 
-  await setSessionClinic(session.sessionId, clinicId);
+  await setSessionClinic(session.userId, session.sessionId, clinicId);
   redirect("/dashboard");
 }
 
@@ -172,7 +172,7 @@ export async function selectClinicAction(fd: FormData) {
   const clinicId = str(fd, "clinicId");
   const memberships = await listMemberships(session.userId);
   if (!memberships.some((m) => m.clinic_id === clinicId)) redirect("/select-clinic");
-  await setSessionClinic(session.sessionId, clinicId);
+  await setSessionClinic(session.userId, session.sessionId, clinicId);
   redirect("/dashboard");
 }
 
@@ -258,10 +258,11 @@ export async function addStaffAction(_prev: FormState, fd: FormData): Promise<Fo
     if (already) return { errors: { email: "This person is already part of your clinic" }, values };
     userId = existing.id;
   } else {
-    const created = await run(async (c) => {
+    const id = randomUUID();
+    const created = await withUser(id, async (c) => {
       const res = await c.query<{ id: string }>(
-        `insert into users (full_name, email, password_hash) values ($1,$2,$3) returning id`,
-        [parsed.data.fullName, parsed.data.email, passwordHash],
+        `insert into users (id, full_name, email, password_hash) values ($1,$2,$3,$4) returning id`,
+        [id, parsed.data.fullName, parsed.data.email, passwordHash],
       );
       return res.rows[0].id;
     });

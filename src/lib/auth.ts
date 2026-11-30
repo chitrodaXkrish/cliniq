@@ -50,7 +50,7 @@ export type Membership = {
 export async function createSession(userId: string, clinicId: string | null) {
   const token = randomBytes(32).toString("hex");
   const expires = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
-  await run((c) =>
+  await withUser(userId, (c) =>
     c.query(
       `insert into sessions (user_id, clinic_id, token_hash, expires_at) values ($1, $2, $3, $4)`,
       [userId, clinicId, sha256(token), expires],
@@ -70,15 +70,27 @@ export async function createSession(userId: string, clinicId: string | null) {
   });
 }
 
-export async function setSessionClinic(sessionId: string, clinicId: string | null) {
-  await run((c) => c.query("update sessions set clinic_id = $1 where id = $2", [clinicId, sessionId]));
+export async function setSessionClinic(userId: string, sessionId: string, clinicId: string | null) {
+  await withUser(userId, (c) =>
+    c.query("update sessions set clinic_id = $1 where id = $2", [clinicId, sessionId]),
+  );
 }
 
 export async function destroySession() {
   const jar = await cookies();
   const token = jar.get(COOKIE)?.value;
   if (token) {
-    await run((c) => c.query("delete from sessions where token_hash = $1", [sha256(token)]));
+    await run(async (c) => {
+      await c.query("begin");
+      try {
+        await c.query("select set_config('app.session_token_hash', $1, true)", [sha256(token)]);
+        await c.query("delete from sessions where token_hash = $1", [sha256(token)]);
+        await c.query("commit");
+      } catch (err) {
+        await c.query("rollback");
+        throw err;
+      }
+    });
   }
   jar.delete(COOKIE);
 }
@@ -88,16 +100,33 @@ export async function getSession(): Promise<SessionUser | null> {
   const token = jar.get(COOKIE)?.value;
   if (!token) return null;
 
-  const row = await run(async (c) => {
+  const session = await run(async (c) => {
+    await c.query("begin");
+    try {
+      await c.query("select set_config('app.session_token_hash', $1, true)", [sha256(token)]);
+      const res = await c.query(
+        `select id as session_id, user_id, clinic_id
+           from sessions
+          where token_hash = $1 and expires_at > now()
+          limit 1`,
+        [sha256(token)],
+      );
+      await c.query("commit");
+      return res.rows[0] ?? null;
+    } catch (err) {
+      await c.query("rollback");
+      throw err;
+    }
+  });
+  if (!session) return null;
+
+  const row = await withUser(session.user_id, async (c) => {
     const res = await c.query(
-      `select s.id as session_id, s.user_id, s.clinic_id, u.full_name, u.email
-         from sessions s
-         join users u on u.id = s.user_id
-        where s.token_hash = $1 and s.expires_at > now() and u.is_active
-        limit 1`,
-      [sha256(token)],
+      "select full_name, email, is_active from users where id = $1 limit 1",
+      [session.user_id],
     );
-    return res.rows[0] ?? null;
+    const user = res.rows[0];
+    return user?.is_active ? { ...session, ...user } : null;
   });
   if (!row) return null;
 
@@ -151,9 +180,21 @@ export function roleLabel(role: SessionUser["role"]) {
 }
 
 export async function findUserByEmail(email: string) {
-  const res = await pool.query(
-    `select id, email, full_name, password_hash, is_active from users where lower(email) = lower($1) limit 1`,
-    [email],
-  );
-  return res.rows[0] ?? null;
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    await client.query("select set_config('app.user_email', $1, true)", [email]);
+    const res = await client.query(
+      `select id, email, full_name, password_hash, is_active
+         from users where lower(email) = lower($1) limit 1`,
+      [email],
+    );
+    await client.query("commit");
+    return res.rows[0] ?? null;
+  } catch (err) {
+    await client.query("rollback");
+    throw err;
+  } finally {
+    client.release();
+  }
 }
