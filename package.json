@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start -H 0.0.0.0 -p 3000",
     "typecheck": "tsc --noEmit",
-    "db:migrate": "node scripts/migrate.mjs",
+    "db:migrate": "node --env-file=.env.local scripts/migrate.mjs",
     "db:seed": "node scripts/seed.mjs"
   },
   "dependencies": {
