@@ -220,8 +220,8 @@ export default async function DashboardPage() {
       </div>
 
       <section className="relative mt-7">
-        <div className="absolute -top-5 left-1/2 z-10 -translate-x-1/2 rounded-full bg-[#eef1f6] p-1.5 shadow-tile">
-          <div className="flex items-center gap-1">
+        <div className="relative z-10 -mt-5 mb-2 w-fit max-w-full rounded-full bg-[#eef1f6] p-1.5 shadow-tile sm:absolute sm:-top-5 sm:left-1/2 sm:mb-0 sm:-translate-x-1/2">
+          <div className="flex flex-wrap items-center justify-center gap-1">
             <span className="rounded-full bg-white px-4 py-1.5 text-[12px] font-medium text-ink shadow-tile">
               All visits <span className="ml-1 text-muted">{todayTotal}</span>
             </span>
