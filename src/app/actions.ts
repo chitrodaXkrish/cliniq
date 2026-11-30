@@ -76,14 +76,21 @@ export async function loginAction(_prev: FormState, fd: FormData): Promise<FormS
   const parsed = loginSchema.safeParse({ ...values, password: str(fd, "password") });
   if (!parsed.success) return { errors: zodErrors(parsed.error), values };
 
-  if (parsed.data.email === MOCK_ADMIN_EMAIL && parsed.data.password === MOCK_ADMIN_PASSWORD) {
-    await createMockSession();
-    redirect("/dashboard");
+  const isMockCredentials =
+    parsed.data.email === MOCK_ADMIN_EMAIL && parsed.data.password === MOCK_ADMIN_PASSWORD;
+  let user: Awaited<ReturnType<typeof findUserByEmail>> = null;
+  try {
+    user = await findUserByEmail(parsed.data.email);
+  } catch (err) {
+    if (!isMockCredentials) throw err;
   }
 
-  const user = await findUserByEmail(parsed.data.email);
   const ok = user && user.is_active && (await verifyPassword(parsed.data.password, user.password_hash));
   if (!ok) {
+    if (isMockCredentials) {
+      await createMockSession();
+      redirect("/dashboard");
+    }
     return { errors: { _: "Email or password is incorrect" }, values };
   }
 
