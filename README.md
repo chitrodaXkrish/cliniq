@@ -1,3 +1,3 @@
-# My workspace
+# CLINIQ
 
-Built with ML AI Code.
+Clinic operating system: patients, visits, prescriptions, clinic-branded print/PDF.
