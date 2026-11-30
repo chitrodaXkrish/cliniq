@@ -107,6 +107,7 @@ export async function destroySession() {
     await run(async (c) => {
       await c.query("begin");
       try {
+        await c.query("set local role cliniq_app");
         await c.query("select set_config('app.session_token_hash', $1, true)", [sha256(token)]);
         await c.query("delete from sessions where token_hash = $1", [sha256(token)]);
         await c.query("commit");
@@ -128,6 +129,7 @@ export async function getSession(): Promise<SessionUser | null> {
   const session = await run(async (c) => {
     await c.query("begin");
     try {
+      await c.query("set local role cliniq_app");
       await c.query("select set_config('app.session_token_hash', $1, true)", [sha256(token)]);
       const res = await c.query(
         `select id as session_id, user_id, clinic_id
@@ -211,6 +213,7 @@ export async function findUserByEmail(email: string) {
   const client = await pool.connect();
   try {
     await client.query("begin");
+    await client.query("set local role cliniq_app");
     await client.query("select set_config('app.user_email', $1, true)", [email]);
     const res = await client.query(
       `select id, email, full_name, password_hash, is_active
