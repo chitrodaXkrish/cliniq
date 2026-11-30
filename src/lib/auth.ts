@@ -122,6 +122,31 @@ export async function getSession(): Promise<SessionUser | null> {
   const token = jar.get(COOKIE)?.value;
   if (!token) return null;
   if (token === MOCK_SESSION_TOKEN) {
+    // Browsers can retain the original offline demo cookie after the database
+    // account has been provisioned. Upgrade that existing cookie into a real
+    // doctor identity so navigation reaches the full application without a
+    // sign-out/sign-in cycle. The static demo session remains the fallback.
+    if (process.env.DATABASE_URL) {
+      try {
+        const user = await findUserByEmail(MOCK_ADMIN_EMAIL);
+        if (user?.is_active) {
+          const memberships = await listMemberships(user.id);
+          const clinic = memberships[0];
+          if (clinic) {
+            return {
+              sessionId: "demo-upgraded-session",
+              userId: user.id,
+              clinicId: clinic.clinic_id,
+              fullName: user.full_name,
+              email: user.email,
+              role: clinic.role,
+            };
+          }
+        }
+      } catch {
+        // Keep the offline demo usable when the database is down.
+      }
+    }
     return {
       sessionId: "mock-session",
       userId: MOCK_USER_ID,
