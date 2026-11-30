@@ -16,8 +16,7 @@ const SESSION_DAYS = 14;
 
 export const MOCK_ADMIN_EMAIL = "admin@cliniq.com";
 
-/** Overridable from the deployment environment; falls back to the published demo value. */
-export const MOCK_ADMIN_PASSWORD = process.env.DEMO_PASSWORD ?? "Admin@1234";
+export const MOCK_ADMIN_PASSWORD = "Admin@1234";
 
 /** Published demo credentials; they sign in to the real demo doctor account. */
 export function isDemoCredentials(email: string, password: string) {
@@ -105,19 +104,17 @@ export async function destroySession() {
   const jar = await cookies();
   const token = jar.get(COOKIE)?.value;
   if (token) {
-    if (process.env.DATABASE_URL) {
-      await run(async (c) => {
-        await c.query("begin");
-        try {
-          await c.query("select set_config('app.session_token_hash', $1, true)", [sha256(token)]);
-          await c.query("delete from sessions where token_hash = $1", [sha256(token)]);
-          await c.query("commit");
-        } catch (err) {
-          await c.query("rollback");
-          throw err;
-        }
-      }).catch(() => undefined);
-    }
+    await run(async (c) => {
+      await c.query("begin");
+      try {
+        await c.query("select set_config('app.session_token_hash', $1, true)", [sha256(token)]);
+        await c.query("delete from sessions where token_hash = $1", [sha256(token)]);
+        await c.query("commit");
+      } catch (err) {
+        await c.query("rollback");
+        throw err;
+      }
+    }).catch(() => undefined);
   }
   jar.delete(COOKIE);
 }
@@ -126,7 +123,6 @@ export async function getSession(): Promise<SessionUser | null> {
   const jar = await cookies();
   const token = jar.get(COOKIE)?.value;
   if (!token) return null;
-  if (!process.env.DATABASE_URL) return null;
 
   try {
   const session = await run(async (c) => {
