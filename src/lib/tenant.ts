@@ -22,6 +22,7 @@ export async function withTenant<T>(
   const client = await pool.connect();
   try {
     await client.query("begin");
+    await client.query("set local role cliniq_app");
     await client.query("select set_config('app.clinic_id', $1, true)", [ctx.clinicId]);
     await client.query("select set_config('app.user_id', $1, true)", [ctx.userId]);
     const result = await fn(client);
@@ -40,6 +41,7 @@ export async function withUser<T>(userId: string, fn: (c: PoolClient) => Promise
   const client = await pool.connect();
   try {
     await client.query("begin");
+    await client.query("set local role cliniq_app");
     await client.query("select set_config('app.user_id', $1, true)", [userId]);
     const result = await fn(client);
     await client.query("commit");
