@@ -22,6 +22,7 @@ async function passwordHash(password) {
 
 async function seedAccounts(pool) {
   for (const account of accounts) {
+    const hash = await passwordHash(account.password);
     const client = await pool.connect();
     try {
       await client.query("begin");
@@ -31,14 +32,21 @@ async function seedAccounts(pool) {
         "select id from users where lower(email) = lower($1) limit 1",
         [account.email],
       );
-      if (!existing.rowCount) {
+      if (existing.rowCount) {
+        const id = existing.rows[0].id;
+        await client.query("select set_config('app.user_id', $1, true)", [id]);
+        await client.query(
+          "update users set full_name=$2, password_hash=$3, is_active=true where id=$1",
+          [id, account.fullName, hash],
+        );
+      } else {
         const id = randomUUID();
         await client.query("select set_config('app.user_id', $1, true)", [id]);
         await client.query(
           `insert into users (id, full_name, email, password_hash, is_active)
            values ($1,$2,$3,$4,true)
            on conflict do nothing`,
-          [id, account.fullName, account.email, await passwordHash(account.password)],
+          [id, account.fullName, account.email, hash],
         );
       }
       await client.query("commit");
@@ -110,8 +118,18 @@ async function startProductionDatabase() {
     throw new Error("DATABASE_URL is missing. Configure a reachable PostgreSQL connection in the Vercel project settings.");
   }
 
+  const migrationUrl = process.env.MIGRATE_DATABASE_URL;
+  if (!migrationUrl) {
+    throw new Error("MIGRATE_DATABASE_URL is missing. Configure the Supabase session-pooler URL for schema migrations.");
+  }
+  const runtimeProject = supabaseProjectRef(connectionString);
+  const migrationProject = supabaseProjectRef(migrationUrl);
+  if (runtimeProject && migrationProject && runtimeProject !== migrationProject) {
+    throw new Error("DATABASE_URL and MIGRATE_DATABASE_URL point to different Supabase projects.");
+  }
+
   const migrationPool = new Pool({
-    connectionString: process.env.MIGRATE_DATABASE_URL || connectionString,
+    connectionString: migrationUrl,
     max: 1,
     connectionTimeoutMillis: 10_000,
   });
@@ -130,6 +148,15 @@ async function startProductionDatabase() {
   });
   await seedAccounts(pool);
   return pool;
+}
+
+function supabaseProjectRef(connectionString) {
+  try {
+    const username = new URL(connectionString).username;
+    return username.startsWith("postgres.") ? username.slice("postgres.".length) : null;
+  } catch {
+    return null;
+  }
 }
 
 export function initializeLocalDatabase() {
