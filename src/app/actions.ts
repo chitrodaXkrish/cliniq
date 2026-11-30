@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { pool } from "@/lib/db";
+import { databaseProblem, pool } from "@/lib/db";
 import { run, withTenant, withUser } from "@/lib/tenant";
 import {
   createSession,
@@ -52,6 +52,9 @@ export async function registerAction(_prev: FormState, fd: FormData): Promise<Fo
   const parsed = registerSchema.safeParse({ ...values, password: str(fd, "password") });
   if (!parsed.success) return { errors: zodErrors(parsed.error), values };
 
+  const dbIssue = await databaseProblem();
+  if (dbIssue) return { errors: { _: dbIssue }, values };
+
   const existing = await findUserByEmail(parsed.data.email);
   if (existing) {
     return { errors: { email: "An account with this email already exists" }, values };
@@ -74,6 +77,9 @@ export async function loginAction(_prev: FormState, fd: FormData): Promise<FormS
   const values = { email: str(fd, "email") };
   const parsed = loginSchema.safeParse({ ...values, password: str(fd, "password") });
   if (!parsed.success) return { errors: zodErrors(parsed.error), values };
+
+  const dbIssue = await databaseProblem();
+  if (dbIssue) return { errors: { _: dbIssue }, values };
 
   const user = await findUserByEmail(parsed.data.email);
   const ok = user && user.is_active && (await verifyPassword(parsed.data.password, user.password_hash));
