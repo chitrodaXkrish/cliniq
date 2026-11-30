@@ -13,6 +13,12 @@ const scryptAsync = promisify(scrypt) as (
 
 const COOKIE = "cliniq_session";
 const SESSION_DAYS = 14;
+const MOCK_SESSION_TOKEN = "cliniq_mock_admin_v1";
+const MOCK_USER_ID = "00000000-0000-4000-8000-000000000001";
+const MOCK_CLINIC_ID = "00000000-0000-4000-8000-000000000002";
+
+export const MOCK_ADMIN_EMAIL = "admin@cliniq.com";
+export const MOCK_ADMIN_PASSWORD = "Admin@1234";
 
 export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);
@@ -39,6 +45,7 @@ export type SessionUser = {
   fullName: string;
   email: string;
   role: "doctor" | "receptionist" | null;
+  isMock?: boolean;
 };
 
 export type Membership = {
@@ -70,6 +77,19 @@ export async function createSession(userId: string, clinicId: string | null) {
   });
 }
 
+export async function createMockSession() {
+  const jar = await cookies();
+  const h = await headers();
+  const proto = (h.get("x-forwarded-proto") ?? "http").split(",")[0].trim();
+  jar.set(COOKIE, MOCK_SESSION_TOKEN, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: proto === "https",
+    path: "/",
+    maxAge: SESSION_DAYS * 24 * 60 * 60,
+  });
+}
+
 export async function setSessionClinic(userId: string, sessionId: string, clinicId: string | null) {
   await withUser(userId, (c) =>
     c.query("update sessions set clinic_id = $1 where id = $2", [clinicId, sessionId]),
@@ -80,17 +100,19 @@ export async function destroySession() {
   const jar = await cookies();
   const token = jar.get(COOKIE)?.value;
   if (token) {
-    await run(async (c) => {
-      await c.query("begin");
-      try {
-        await c.query("select set_config('app.session_token_hash', $1, true)", [sha256(token)]);
-        await c.query("delete from sessions where token_hash = $1", [sha256(token)]);
-        await c.query("commit");
-      } catch (err) {
-        await c.query("rollback");
-        throw err;
-      }
-    });
+    if (token !== MOCK_SESSION_TOKEN && process.env.DATABASE_URL) {
+      await run(async (c) => {
+        await c.query("begin");
+        try {
+          await c.query("select set_config('app.session_token_hash', $1, true)", [sha256(token)]);
+          await c.query("delete from sessions where token_hash = $1", [sha256(token)]);
+          await c.query("commit");
+        } catch (err) {
+          await c.query("rollback");
+          throw err;
+        }
+      }).catch(() => undefined);
+    }
   }
   jar.delete(COOKIE);
 }
@@ -99,7 +121,20 @@ export async function getSession(): Promise<SessionUser | null> {
   const jar = await cookies();
   const token = jar.get(COOKIE)?.value;
   if (!token) return null;
+  if (token === MOCK_SESSION_TOKEN) {
+    return {
+      sessionId: "mock-session",
+      userId: MOCK_USER_ID,
+      clinicId: MOCK_CLINIC_ID,
+      fullName: "CLINIQ Admin",
+      email: MOCK_ADMIN_EMAIL,
+      role: "doctor",
+      isMock: true,
+    };
+  }
+  if (!process.env.DATABASE_URL) return null;
 
+  try {
   const session = await run(async (c) => {
     await c.query("begin");
     try {
@@ -151,6 +186,10 @@ export async function getSession(): Promise<SessionUser | null> {
     email: row.email,
     role,
   };
+  } catch {
+    // A stale DB-backed cookie must not prevent the independent demo login.
+    return null;
+  }
 }
 
 export async function listMemberships(userId: string): Promise<Membership[]> {

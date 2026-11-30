@@ -53,6 +53,7 @@ export async function createVisitAction(
   fd: FormData,
 ): Promise<VisitFormState> {
   const session = await requireSession();
+  if (session.isMock) return { errors: { _: "The demo account is read-only" } };
   if (!session.clinicId) redirect("/onboarding");
 
   const values: Record<string, string> = {};
@@ -122,6 +123,7 @@ export async function createVisitAction(
 
 async function visitContext() {
   const session = await requireSession();
+  if (session.isMock) redirect("/dashboard");
   if (!session.clinicId) redirect("/onboarding");
   return { clinicId: session.clinicId, userId: session.userId };
 }

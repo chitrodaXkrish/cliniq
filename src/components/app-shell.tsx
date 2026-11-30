@@ -31,16 +31,20 @@ export default function AppShell({
   clinicName,
   userName,
   role,
+  isMock = false,
   children,
 }: {
   clinicName: string;
   userName: string;
   role: Role;
+  isMock?: boolean;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  const items = nav.filter((item) => (item.roles as readonly string[]).includes(role));
+  const items = nav.filter((item) =>
+    isMock ? item.href === "/dashboard" : (item.roles as readonly string[]).includes(role),
+  );
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
 
   const initials = userName
@@ -87,7 +91,7 @@ export default function AppShell({
         </nav>
 
         <div className="ml-auto flex items-center gap-1.5">
-          <span className="hidden items-center gap-1.5 sm:flex">
+          {!isMock ? <span className="hidden items-center gap-1.5 sm:flex">
             <button type="button" className="icon-btn relative" aria-label="Notifications">
               <Bell size={16} strokeWidth={1.8} />
               <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-lime" />
@@ -95,7 +99,7 @@ export default function AppShell({
             <Link href="/settings" className="icon-btn" aria-label="Settings">
               <Settings size={16} strokeWidth={1.8} />
             </Link>
-          </span>
+          </span> : null}
           <details className="group relative">
             <summary
               className="flex h-9 w-9 list-none cursor-pointer items-center justify-center rounded-full bg-gradient-to-br from-[#c9d3e6] to-[#7f90ab] text-[11px] font-semibold text-white shadow-tile ring-2 ring-white marker:content-none"
@@ -114,13 +118,15 @@ export default function AppShell({
                   {role === "doctor" ? "Doctor" : "Receptionist"} · {clinicName}
                 </p>
               </div>
-              <Link
-                href="/settings"
-                className="flex items-center gap-2 px-4 py-2.5 text-sm text-ink hover:bg-canvas"
-                role="menuitem"
-              >
-                <Settings size={15} className="text-muted" /> Clinic settings
-              </Link>
+              {!isMock ? (
+                <Link
+                  href="/settings"
+                  className="flex items-center gap-2 px-4 py-2.5 text-sm text-ink hover:bg-canvas"
+                  role="menuitem"
+                >
+                  <Settings size={15} className="text-muted" /> Clinic settings
+                </Link>
+              ) : null}
               <form action={logoutAction}>
                 <button
                   type="submit"
@@ -169,6 +175,11 @@ export default function AppShell({
           <span>{clinicName}</span>
           <span>{role === "doctor" ? "Doctor" : "Receptionist"}</span>
         </div>
+        {isMock ? (
+          <div className="mb-4 rounded-xl border border-teal/20 bg-white px-4 py-3 text-sm text-ink">
+            Demo account · This workspace runs without Supabase and does not save changes.
+          </div>
+        ) : null}
         {children}
       </main>
     </div>

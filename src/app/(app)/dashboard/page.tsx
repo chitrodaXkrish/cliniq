@@ -14,6 +14,7 @@ import { getClinicStats } from "@/lib/patients";
 import { getVisitGlance, getVisitStats, listVisits } from "@/lib/visits";
 import { statusLabel } from "@/components/visit-bits";
 import { formatDate, titleCase } from "@/components/ui";
+import MockDashboard from "@/components/mock-dashboard";
 
 function rupees(value: string | number) {
   const n = Number(value);
@@ -47,6 +48,7 @@ function Initials({ name, tone = 0, size = "h-8 w-8" }: { name: string; tone?: n
 
 export default async function DashboardPage() {
   const session = await requireSession();
+  if (session.isMock) return <MockDashboard />;
   const ctx = { clinicId: session.clinicId!, userId: session.userId };
   const [stats, visitStats, glance, todayVisits] = await Promise.all([
     getClinicStats(ctx),

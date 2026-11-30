@@ -6,11 +6,14 @@ import { revalidatePath } from "next/cache";
 import { withTenant, withUser } from "@/lib/tenant";
 import {
   createSession,
+  createMockSession,
   destroySession,
   findUserByEmail,
   getSession,
   hashPassword,
   listMemberships,
+  MOCK_ADMIN_EMAIL,
+  MOCK_ADMIN_PASSWORD,
   requireSession,
   setSessionClinic,
   verifyPassword,
@@ -73,6 +76,11 @@ export async function loginAction(_prev: FormState, fd: FormData): Promise<FormS
   const parsed = loginSchema.safeParse({ ...values, password: str(fd, "password") });
   if (!parsed.success) return { errors: zodErrors(parsed.error), values };
 
+  if (parsed.data.email === MOCK_ADMIN_EMAIL && parsed.data.password === MOCK_ADMIN_PASSWORD) {
+    await createMockSession();
+    redirect("/dashboard");
+  }
+
   const user = await findUserByEmail(parsed.data.email);
   const ok = user && user.is_active && (await verifyPassword(parsed.data.password, user.password_hash));
   if (!ok) {
@@ -104,6 +112,7 @@ export async function logoutAction() {
 export async function createClinicAction(_prev: FormState, fd: FormData): Promise<FormState> {
   const session = await getSession();
   if (!session) redirect("/login");
+  if (session.isMock) return { errors: { _: "The demo account is read-only" } };
 
   const raw = {
     name: str(fd, "name"),
@@ -169,6 +178,7 @@ export async function createClinicAction(_prev: FormState, fd: FormData): Promis
 export async function selectClinicAction(fd: FormData) {
   const session = await getSession();
   if (!session) redirect("/login");
+  if (session.isMock) redirect("/dashboard");
   const clinicId = str(fd, "clinicId");
   const memberships = await listMemberships(session.userId);
   if (!memberships.some((m) => m.clinic_id === clinicId)) redirect("/select-clinic");
@@ -178,6 +188,7 @@ export async function selectClinicAction(fd: FormData) {
 
 export async function createPatientAction(_prev: FormState, fd: FormData): Promise<FormState> {
   const session = await requireSession();
+  if (session.isMock) return { errors: { _: "The demo account is read-only" } };
   if (!session.clinicId) redirect("/onboarding");
 
   const values: Record<string, string> = {
@@ -235,6 +246,7 @@ export async function createPatientAction(_prev: FormState, fd: FormData): Promi
 
 export async function addStaffAction(_prev: FormState, fd: FormData): Promise<FormState> {
   const session = await requireSession();
+  if (session.isMock) return { errors: { _: "The demo account is read-only" } };
   if (!session.clinicId) redirect("/onboarding");
   if (session.role !== "doctor") return { errors: { _: "Only the doctor can add staff" } };
 
@@ -283,6 +295,7 @@ export async function addStaffAction(_prev: FormState, fd: FormData): Promise<Fo
 
 export async function updateClinicAction(_prev: FormState, fd: FormData): Promise<FormState> {
   const session = await requireSession();
+  if (session.isMock) return { errors: { _: "The demo account is read-only" } };
   if (!session.clinicId) redirect("/onboarding");
   if (session.role !== "doctor") return { errors: { _: "Only the doctor can edit clinic settings" } };
 

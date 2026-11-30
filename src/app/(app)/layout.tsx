@@ -5,6 +5,18 @@ import AppShell from "@/components/app-shell";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const session = await requireSession();
+  if (session.isMock) {
+    return (
+      <AppShell
+        clinicName="CLINIQ Demo Workspace"
+        userName={session.fullName}
+        role="doctor"
+        isMock
+      >
+        {children}
+      </AppShell>
+    );
+  }
   if (!session.clinicId) redirect("/onboarding");
   if (!session.role) redirect("/select-clinic");
 
