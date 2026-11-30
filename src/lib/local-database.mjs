@@ -22,36 +22,53 @@ async function passwordHash(password) {
 
 async function seedAccounts(pool) {
   for (const account of accounts) {
-    await pool.query("begin");
+    const client = await pool.connect();
     try {
-      const existing = await pool.query(
+      await client.query("begin");
+      await client.query("set local role cliniq_app");
+      await client.query("select set_config('app.user_email', $1, true)", [account.email]);
+      const existing = await client.query(
         "select id from users where lower(email) = lower($1) limit 1",
         [account.email],
       );
       if (!existing.rowCount) {
         const id = randomUUID();
-        await pool.query("select set_config('app.user_id', $1, true)", [id]);
-        await pool.query(
+        await client.query("select set_config('app.user_id', $1, true)", [id]);
+        await client.query(
           `insert into users (id, full_name, email, password_hash, is_active)
-           values ($1,$2,$3,$4,true)`,
+           values ($1,$2,$3,$4,true)
+           on conflict do nothing`,
           [id, account.fullName, account.email, await passwordHash(account.password)],
         );
       }
-      await pool.query("commit");
+      await client.query("commit");
     } catch (error) {
-      await pool.query("rollback").catch(() => undefined);
+      await client.query("rollback").catch(() => undefined);
       throw error;
+    } finally {
+      client.release();
     }
   }
 }
 
 async function migrate(pool) {
-  await pool.query(`do $$ begin
+  const client = await pool.connect();
+  try {
+    await client.query("select pg_advisory_lock(hashtext('cliniq_schema_migrations'))");
+    await migrateWithLock(client);
+  } finally {
+    await client.query("select pg_advisory_unlock(hashtext('cliniq_schema_migrations'))").catch(() => undefined);
+    client.release();
+  }
+}
+
+async function migrateWithLock(client) {
+  await client.query(`do $$ begin
     if not exists (select 1 from pg_roles where rolname = 'cliniq_app') then
       create role cliniq_app nologin;
     end if;
   end $$`);
-  await pool.query(`create table if not exists schema_migrations (
+  await client.query(`create table if not exists schema_migrations (
     name text primary key,
     applied_at timestamptz not null default now()
   )`);
@@ -59,29 +76,25 @@ async function migrate(pool) {
   const migrationsDir = path.join(process.cwd(), "src", "db", "migrations");
   const files = (await readdir(migrationsDir)).filter((file) => file.endsWith(".sql")).sort();
   const applied = new Set(
-    (await pool.query("select name from schema_migrations")).rows.map((row) => row.name),
+    (await client.query("select name from schema_migrations")).rows.map((row) => row.name),
   );
 
   for (const file of files) {
     if (applied.has(file)) continue;
     const sql = await readFile(path.join(migrationsDir, file), "utf8");
-    await pool.query("begin");
+    await client.query("begin");
     try {
-      await pool.query(sql);
-      await pool.query("insert into schema_migrations (name) values ($1)", [file]);
-      await pool.query("commit");
+      await client.query(sql);
+      await client.query("insert into schema_migrations (name) values ($1)", [file]);
+      await client.query("commit");
     } catch (error) {
-      await pool.query("rollback").catch(() => undefined);
+      await client.query("rollback").catch(() => undefined);
       throw error;
     }
   }
 }
 
-async function startLocalDatabase() {
-  if (process.env.VERCEL) {
-    throw new Error("CLINIQ is configured for local use. Run it with npm run dev on this computer.");
-  }
-
+async function startEmbeddedDatabase() {
   await mkdir(path.dirname(LOCAL_DATA_DIR), { recursive: true });
   const pglite = new PGlite(LOCAL_DATA_DIR, { extensions: { pgcrypto } });
   await pglite.waitReady;
@@ -91,9 +104,39 @@ async function startLocalDatabase() {
   return pool;
 }
 
+async function startProductionDatabase() {
+  const connectionString = process.env.DATABASE_URL;
+  if (!connectionString) {
+    throw new Error("DATABASE_URL is missing. Configure a reachable PostgreSQL connection in the Vercel project settings.");
+  }
+
+  const migrationPool = new Pool({
+    connectionString: process.env.MIGRATE_DATABASE_URL || connectionString,
+    max: 1,
+    connectionTimeoutMillis: 10_000,
+  });
+  try {
+    await migrate(migrationPool);
+  } finally {
+    await migrationPool.end();
+  }
+
+  // The migration connection may be a privileged database owner. Application
+  // connections always assume the restricted role so PostgreSQL RLS applies.
+  const pool = new Pool({
+    connectionString,
+    max: 4,
+    connectionTimeoutMillis: 10_000,
+  });
+  await seedAccounts(pool);
+  return pool;
+}
+
 export function initializeLocalDatabase() {
   if (!globalThis.__cliniqLocalDatabase) {
-    globalThis.__cliniqLocalDatabase = startLocalDatabase();
+    globalThis.__cliniqLocalDatabase = process.env.VERCEL
+      ? startProductionDatabase()
+      : startEmbeddedDatabase();
   }
   return globalThis.__cliniqLocalDatabase;
 }
