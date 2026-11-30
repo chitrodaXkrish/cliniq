@@ -1,6 +1,6 @@
 # CLINIQ
 
-CLINIQ is a local clinic workspace. It uses an embedded PostgreSQL-compatible database stored on this computer; it does not connect to Supabase or another hosted database.
+CLINIQ uses an embedded PostgreSQL-compatible database for local development. A production deployment on Vercel must use a reachable PostgreSQL database because the deployed site cannot access a database file on your computer.
 
 ## Run locally
 
@@ -20,4 +20,13 @@ Patients, visits, prescriptions, staff, and clinic settings are stored in the lo
 
 `npm run db:migrate` applies pending local schema migrations. `npm run db:seed` ensures the local accounts exist.
 
-This local database is intended for the app running on this computer. It is not shared with other computers or serverless deployments. Back up `.local-data/cliniq/` to preserve local records.
+## Production deployment
+
+Configure these Vercel environment variables with PostgreSQL connection strings before deploying:
+
+- `DATABASE_URL`: Supabase shared transaction-pooler URL (port `6543`) for Vercel runtime requests.
+- `MIGRATE_DATABASE_URL`: Supabase session-pooler URL (port `5432`) for applying schema migrations and creating the restricted `cliniq_app` role.
+
+The app seeds both demo accounts automatically on first production startup and applies pending migrations. Use the exact pooler URLs shown by Supabase's Connect dialog; the direct `db.<project-ref>.supabase.co` address may not be reachable from Vercel. Both URLs use the database password, not the Supabase service-role or anon API key. Supabase project URL/API keys alone are not PostgreSQL connection URLs. The local database is never used on Vercel.
+
+For local development, the database stays on this computer in `.local-data/cliniq/`; it is not shared with deployments. Back up this folder to preserve local records.
