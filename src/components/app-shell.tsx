@@ -106,7 +106,7 @@ export default function AppShell({
             </summary>
             <div
               role="menu"
-              className="absolute right-0 top-11 z-30 w-60 overflow-hidden rounded-2xl bg-white shadow-card"
+              className="absolute right-0 top-11 z-30 hidden w-60 overflow-hidden rounded-2xl bg-white shadow-card group-open:block"
             >
               <div className="border-b border-line/70 px-4 py-3">
                 <p className="truncate text-sm font-semibold text-ink">{userName}</p>
