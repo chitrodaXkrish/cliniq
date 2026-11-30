@@ -1,0 +1,159 @@
+import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
+import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { pool } from "./db";
+import { run, withUser } from "./tenant";
+
+const scryptAsync = promisify(scrypt) as (
+  password: string,
+  salt: Buffer,
+  keylen: number,
+) => Promise<Buffer>;
+
+const COOKIE = "cliniq_session";
+const SESSION_DAYS = 14;
+
+export async function hashPassword(password: string): Promise<string> {
+  const salt = randomBytes(16);
+  const key = await scryptAsync(password, salt, 64);
+  return `scrypt:${salt.toString("hex")}:${key.toString("hex")}`;
+}
+
+export async function verifyPassword(password: string, stored: string): Promise<boolean> {
+  const [scheme, saltHex, keyHex] = stored.split(":");
+  if (scheme !== "scrypt" || !saltHex || !keyHex) return false;
+  const key = await scryptAsync(password, Buffer.from(saltHex, "hex"), 64);
+  const expected = Buffer.from(keyHex, "hex");
+  return key.length === expected.length && timingSafeEqual(key, expected);
+}
+
+function sha256(value: string) {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+export type SessionUser = {
+  sessionId: string;
+  userId: string;
+  clinicId: string | null;
+  fullName: string;
+  email: string;
+  role: "doctor" | "receptionist" | null;
+};
+
+export type Membership = {
+  clinic_id: string;
+  clinic_name: string;
+  role: "doctor" | "receptionist";
+};
+
+export async function createSession(userId: string, clinicId: string | null) {
+  const token = randomBytes(32).toString("hex");
+  const expires = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
+  await run((c) =>
+    c.query(
+      `insert into sessions (user_id, clinic_id, token_hash, expires_at) values ($1, $2, $3, $4)`,
+      [userId, clinicId, sha256(token), expires],
+    ),
+  );
+  const jar = await cookies();
+  const h = await headers();
+  // Only mark the cookie Secure when the request actually arrived over HTTPS,
+  // otherwise browsers silently drop it on plain-HTTP hosts.
+  const proto = (h.get("x-forwarded-proto") ?? "http").split(",")[0].trim();
+  jar.set(COOKIE, token, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: proto === "https",
+    path: "/",
+    expires,
+  });
+}
+
+export async function setSessionClinic(sessionId: string, clinicId: string | null) {
+  await run((c) => c.query("update sessions set clinic_id = $1 where id = $2", [clinicId, sessionId]));
+}
+
+export async function destroySession() {
+  const jar = await cookies();
+  const token = jar.get(COOKIE)?.value;
+  if (token) {
+    await run((c) => c.query("delete from sessions where token_hash = $1", [sha256(token)]));
+  }
+  jar.delete(COOKIE);
+}
+
+export async function getSession(): Promise<SessionUser | null> {
+  const jar = await cookies();
+  const token = jar.get(COOKIE)?.value;
+  if (!token) return null;
+
+  const row = await run(async (c) => {
+    const res = await c.query(
+      `select s.id as session_id, s.user_id, s.clinic_id, u.full_name, u.email
+         from sessions s
+         join users u on u.id = s.user_id
+        where s.token_hash = $1 and s.expires_at > now() and u.is_active
+        limit 1`,
+      [sha256(token)],
+    );
+    return res.rows[0] ?? null;
+  });
+  if (!row) return null;
+
+  let role: SessionUser["role"] = null;
+  if (row.clinic_id) {
+    role = await withUser(row.user_id, async (c) => {
+      const res = await c.query(
+        `select role from clinic_members
+          where user_id = $1 and clinic_id = $2 and is_active limit 1`,
+        [row.user_id, row.clinic_id],
+      );
+      return (res.rows[0]?.role as SessionUser["role"]) ?? null;
+    });
+    if (!role) return null; // membership revoked -> no access
+  }
+
+  return {
+    sessionId: row.session_id,
+    userId: row.user_id,
+    clinicId: row.clinic_id,
+    fullName: row.full_name,
+    email: row.email,
+    role,
+  };
+}
+
+export async function listMemberships(userId: string): Promise<Membership[]> {
+  return withUser(userId, async (c) => {
+    const res = await c.query(
+      `select cm.clinic_id, cl.name as clinic_name, cm.role
+         from clinic_members cm
+         join clinics cl on cl.id = cm.clinic_id
+        where cm.user_id = $1 and cm.is_active and cl.is_active
+        order by cl.name`,
+      [userId],
+    );
+    return res.rows as Membership[];
+  });
+}
+
+export async function requireSession(): Promise<SessionUser> {
+  const session = await getSession();
+  if (!session) redirect("/login");
+  return session;
+}
+
+export function roleLabel(role: SessionUser["role"]) {
+  if (role === "doctor") return "Doctor";
+  if (role === "receptionist") return "Receptionist";
+  return "No clinic";
+}
+
+export async function findUserByEmail(email: string) {
+  const res = await pool.query(
+    `select id, email, full_name, password_hash, is_active from users where lower(email) = lower($1) limit 1`,
+    [email],
+  );
+  return res.rows[0] ?? null;
+}

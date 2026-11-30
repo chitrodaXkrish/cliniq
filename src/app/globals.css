@@ -1,0 +1,106 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: #e8ecf3;
+  color: #15171a;
+  font-family: "Inter Variable", "Inter", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "cv11" 1, "ss01" 1;
+}
+
+h1,
+h2,
+h3 {
+  letter-spacing: -0.025em;
+}
+
+*:focus-visible {
+  outline: 2px solid #15171a;
+  outline-offset: 2px;
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl bg-white shadow-card;
+  }
+  .panel-dark {
+    @apply rounded-3xl bg-charcoal;
+  }
+  .label {
+    @apply mb-1.5 block text-[13px] font-medium text-ink;
+  }
+  .input {
+    @apply w-full rounded-full border border-transparent bg-white px-4 py-2.5 text-sm text-ink
+           placeholder:text-muted focus:border-ink/20 focus:outline-none focus:ring-4
+           focus:ring-ink/5 disabled:bg-canvas;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm
+           font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply btn bg-ink text-white hover:bg-charcoal-deep;
+  }
+  .btn-lime {
+    @apply btn bg-lime font-semibold text-ink hover:bg-lime-deep;
+  }
+  .btn-cta {
+    @apply btn-lime px-5 py-3 text-[15px];
+  }
+  .btn-secondary {
+    @apply btn bg-white text-ink shadow-tile hover:bg-canvas;
+  }
+  .btn-ghost {
+    @apply btn text-muted hover:bg-white/70 hover:text-ink;
+  }
+  .icon-btn {
+    @apply inline-flex h-9 w-9 items-center justify-center rounded-full bg-white text-ink/70
+           shadow-tile transition-colors hover:text-ink;
+  }
+  .th {
+    @apply px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-muted;
+  }
+  .td {
+    @apply px-4 py-3 text-sm text-ink;
+  }
+  .eyebrow {
+    @apply text-[11px] font-medium uppercase tracking-[0.14em] text-muted;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-[13px]
+           text-ink/80 shadow-tile;
+  }
+  .chip-muted {
+    @apply inline-flex items-center gap-1.5 rounded-full bg-white/70 px-3.5 py-2 text-[13px]
+           text-muted;
+  }
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+  body {
+    background: #fff !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
