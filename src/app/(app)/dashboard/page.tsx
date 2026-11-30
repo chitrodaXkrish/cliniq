@@ -219,8 +219,8 @@ export default async function DashboardPage() {
         </Link>
       </div>
 
-      <section className="relative mt-7">
-        <div className="relative z-10 -mt-5 mb-2 w-fit max-w-full rounded-full bg-[#eef1f6] p-1.5 shadow-tile sm:absolute sm:-top-5 sm:left-1/2 sm:mb-0 sm:-translate-x-1/2">
+      <section className="relative mt-8 lg:mt-14">
+        <div className="relative z-10 mb-2 w-fit max-w-full rounded-full bg-[#eef1f6] p-1.5 shadow-tile lg:absolute lg:-top-5 lg:left-1/2 lg:mb-0 lg:-translate-x-1/2">
           <div className="flex flex-wrap items-center justify-center gap-1">
             <span className="rounded-full bg-white px-4 py-1.5 text-[12px] font-medium text-ink shadow-tile">
               All visits <span className="ml-1 text-muted">{todayTotal}</span>
